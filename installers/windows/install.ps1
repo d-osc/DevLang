@@ -27,10 +27,22 @@ if (Test-Path -LiteralPath $markerPath) {
 }
 function Remove-OwnedFiles($record) {
     $directories = @{}
+    # Delete leftovers renamed aside by earlier installs once their processes have exited.
+    Get-ChildItem -LiteralPath $Prefix -Filter '*.old-*' -File -ErrorAction SilentlyContinue | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
     foreach ($name in $record.files) {
         $file = [IO.Path]::GetFullPath((Join-Path $Prefix $name))
         if (-not $file.StartsWith($Prefix + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid manifest path' }
-        if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file -Force }
+        if (Test-Path -LiteralPath $file -PathType Leaf) {
+            try {
+                Remove-Item -LiteralPath $file -Force
+            } catch {
+                # The file is in use by a running program; rename it aside so the
+                # install can continue, and delete it on a later run.
+                $aside = $file + '.old-' + [guid]::NewGuid().ToString('N')
+                Move-Item -LiteralPath $file -Destination $aside -Force
+                Write-Host "$(Split-Path $file -Leaf) is in use; it was moved aside and will be removed on the next install"
+            }
+        }
         $directory = [IO.Path]::GetDirectoryName($file)
         while ($directory -and $directory.StartsWith($Prefix + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
             $directories[$directory] = $true
