@@ -167,15 +167,28 @@ fn apply(installer: &std::path::Path, _platform: &str) -> Result<i32, String> {
 
 #[cfg(windows)]
 fn apply(installer: &std::path::Path, _platform: &str) -> Result<i32, String> {
-    // d.exe cannot be replaced while running: start the installer after exit.
-    Command::new("cmd")
-        .args(["/C", "timeout /t 2 /nobreak >nul & "])
-        .arg(installer)
+    // The installer moves an in-use d.exe aside, so it can replace the binary
+    // while this process is still alive; wait for it and surface its output.
+    let log = installer.with_extension("log");
+    let output = Command::new(installer)
         .arg("--silent")
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    println!("The installer will finish in the background; open a new terminal afterwards.");
-    Ok(0)
+        .arg("--log")
+        .arg(&log)
+        .output()
+        .map_err(|e| format!("cannot run the installer: {e}"))?;
+    let text = std::fs::read_to_string(&log).unwrap_or_default();
+    let _ = std::fs::remove_file(&log);
+    let _ = std::fs::remove_dir_all(installer.parent().unwrap());
+    for line in text.lines() {
+        if !line.trim().is_empty() {
+            println!("{line}");
+        }
+    }
+    if output.status.success() {
+        Ok(0)
+    } else {
+        Err("the installer failed; the messages above explain what happened".into())
+    }
 }
 
 #[cfg(test)]
