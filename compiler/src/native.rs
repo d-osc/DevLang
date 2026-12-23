@@ -168,6 +168,27 @@ pub fn prepare(directory: &Path, symbols: &[String]) -> Result<PathBuf, String> 
             }
         }
     }
+    // `#pragma comment(lib, "name")` in the C sources requests system
+    // libraries; MSVC-style clang consumes the pragma natively on Windows,
+    // while ELF/Mach-O linkers need an explicit -l flag per request.
+    if !cfg!(windows) {
+        for (offset, _) in c_text.match_indices("comment(lib") {
+            let after = c_text[offset + "comment(lib".len()..].trim_start();
+            let after = after.strip_prefix('(').unwrap_or(after).trim_start();
+            if let Some(rest) = after.strip_prefix('"') {
+                if let Some(end) = rest.find('"') {
+                    let name = &rest[..end];
+                    if !name.is_empty()
+                        && name
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
+                    {
+                        command.arg(format!("-l{name}"));
+                    }
+                }
+            }
+        }
+    }
     let result = command.output().map_err(|e| e.to_string())?;
     if !result.status.success() {
         return Err(format!(
