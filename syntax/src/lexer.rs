@@ -301,4 +301,14 @@ mod tests {
         assert!(crate::parser::parse("callback.dev".into(), source).is_ok());
         assert!(crate::parser::parse("call.dev".into(), "print(\n1 +\n2\n)").is_ok());
     }
+    #[test]
+    fn block_comments_and_apostrophes_inside_comments() {
+        let source = "/** doc it's here */\n// don't panic /** still a comment */\n/* plain */\nfn main() { }\n";
+        assert!(crate::parser::parse("comments.dev".into(), source).is_ok());
+    }
+    #[test]
+    fn extern_declarations_accept_return_type_colon() {
+        let source = "extern fn f(x: i32): i32;\nextern fn g() str;\nfn main() { unsafe { print(f(1)) } }\n";
+        assert!(crate::parser::parse("extern.dev".into(), source).is_ok());
+    }
 }

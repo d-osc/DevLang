@@ -467,6 +467,25 @@ pub(crate) struct Emitter<'a> {
     pub(crate) hosted: bool,
     pub(crate) diagnostics: Option<&'a mut Vec<String>>,
 }
+// Common type for a mixed-width integer comparison: prefer signed at the
+// wider width, so usize and i64 promote to i64.
+fn common_integer(a: &Type, b: &Type) -> Option<Type> {
+    let (a_bits, a_signed) = match a {
+        Type::Int { bits, signed } => (*bits, *signed),
+        Type::Size { signed } => (64, *signed),
+        _ => return None,
+    };
+    let (b_bits, b_signed) = match b {
+        Type::Int { bits, signed } => (*bits, *signed),
+        Type::Size { signed } => (64, *signed),
+        _ => return None,
+    };
+    let bits = a_bits.max(b_bits);
+    Some(Type::Int {
+        bits,
+        signed: a_signed || b_signed,
+    })
+}
 impl Emitter<'_> {
     pub(crate) fn location(&self, span: Span) -> String {
         format!(
@@ -1636,6 +1655,23 @@ impl Emitter<'_> {
                 }
                 self.prelude.push_str(&left_prefix);
                 self.prelude.push_str(&right_prefix);
+                // Mixed-width integer comparisons promote to a common type so
+                // a usize from .len() compares against an i64 directly.
+                let (a, b) = {
+                    let (mut a, mut b) = (a, b);
+                    if comparison && a.ty != b.ty && a.ty.integer() && b.ty.integer() {
+                        if let Some(promoted) = common_integer(&a.ty, &b.ty) {
+                            let cast = |mut value: Value, ty: Type| {
+                                value.code = format!("(({})({}))", c_type(&ty), value.code);
+                                value.ty = ty;
+                                value
+                            };
+                            a = cast(a, promoted.clone());
+                            b = cast(b, promoted);
+                        }
+                    }
+                    (a, b)
+                };
                 let ty = if logic {
                     self.compatible(&a, &Type::Bool, left.span)?;
                     self.compatible(&b, &Type::Bool, right.span)?;

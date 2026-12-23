@@ -240,7 +240,21 @@ pub(crate) fn convert(v: Value, t: &Type, explicit: bool) -> Result<Value, Strin
             _ => {}
         }
     }
+    if !explicit {
+        match (&v, t) {
+            (Value::Int(n, from), t) if t.integer() && integer_widens(from, t) => {
+                return Ok(Value::Int(wrap(*n, t), t.clone()))
+            }
+            _ => {}
+        }
+    }
     Err(format!("expected {}, got {}", t.name(), v.ty().name()))
+}
+// Implicit integer widening: only usize (what .len() returns) widens to i64;
+// every other integer mix still requires an explicit `as`.
+fn integer_widens(from: &Type, to: &Type) -> bool {
+    matches!(from, Type::Size { signed: false })
+        && matches!(to, Type::Int { bits: 64, signed: true })
 }
 #[derive(Clone)]
 struct Loaded {
@@ -2018,8 +2032,18 @@ impl Engine {
                         return Err("pointer arithmetic requires an unsafe block".into());
                     }
                     let left_type = left.ty();
-                    let right =
-                        self.eval(f, b, if pointer_math { None } else { Some(&left_type) })?;
+                    // Integer comparisons leave the right operand unhinted so
+                    // mixed widths (usize from .len() against i64) reach the
+                    // value-based comparison instead of a lossy hint cast.
+                    let right_hint = if pointer_math
+                        || (matches!(op.as_str(), "==" | "!=" | "<" | "<=" | ">" | ">=")
+                            && matches!(&left, Value::Int(..)))
+                    {
+                        None
+                    } else {
+                        Some(&left_type)
+                    };
+                    let right = self.eval(f, b, right_hint)?;
                     self.binary(op, left, right)?
                 }
                 ExprKind::Call(n, arguments) => {
@@ -2269,7 +2293,10 @@ impl Engine {
                 ));
             }
         }
-        if a.ty() != b.ty() {
+        let mixed_integer_comparison = matches!(op, "==" | "!=" | "<" | "<=" | ">" | ">=")
+            && matches!(&a, Value::Int(..))
+            && matches!(&b, Value::Int(..));
+        if a.ty() != b.ty() && !mixed_integer_comparison {
             return Err("binary operands must have matching types".into());
         }
         let t = a.ty();

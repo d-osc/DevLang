@@ -210,3 +210,18 @@ fn sizeof_uses_str_type_instead_of_literal_length() {
 fn arrays_copy_pass_and_return_by_value() {
     Project::new().generate("fn copy(xs:[i64;2]):[i64;2] {return xs} fn main() {let a=[1,2];let b=a;let c=copy(b);print(c[0]);print([1][0])}").unwrap();
 }
+#[test]
+fn usize_len_compares_with_i64_in_both_directions() {
+    let generated = Project::new()
+        .generate(
+            "fn main() { let v = Vec<i64>(10, 20); let i = 0; while i < v.len() { print(v[i]); i = i + 1 } if v.len() > i { print(v.len()) } if v.len() == 2 { print(2) } }",
+        )
+        .unwrap();
+    assert!(generated[0].source.contains("(int64_t)"));
+}
+#[test]
+fn extern_declarations_accept_return_type_colon() {
+    Project::new()
+        .generate("extern fn f(x: i32): i32;\nfn main() { unsafe { print(f(1)) } }")
+        .unwrap();
+}
