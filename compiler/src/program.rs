@@ -197,6 +197,13 @@ impl Program {
             }
             let target = dev_syntax::modules::resolve(&path, &import.path, module_dirs)
                 .map_err(|e| error(&path, import.span, e))?;
+            if !target.is_file() && dev_syntax::intrinsics::editor_module(&import.path).is_some() {
+                return Err(error(
+                    &path,
+                    import.span,
+                    format!("'{}' requires the source runtime; use d bundle to build an executable", import.path),
+                ));
+            }
             let target_id = self
                 .load_module(&target, seen, module_dirs, sources)
                 .map_err(|e| {

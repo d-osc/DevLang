@@ -12,6 +12,7 @@ const HELP: &str = "Dev Lang
   d FILE.dev|SCRIPT [-- arguments]                 Run source with the runtime
   d run|--run|-r FILE.dev|SCRIPT [-- arguments]     Run source with the runtime
   d build|--build|-b FILE.dev [options]      Compile a native program
+  d bundle FILE.dev [-o OUTPUT]              Bundle a program and the source runtime into an executable
   d compiler|--compiler|-c FILE.dev [options]  Alias for build
   d -e|--eval 'print(40 + 2)'               Run inline source
   d check|--check FILE.dev [options]        Check a native program
@@ -48,7 +49,7 @@ const HELP: &str = "Dev Lang
   d lsp [--stdio]                         Start the language server
   d debug FILE.dev [--no-launch]           Build with symbols and launch LLDB
   d debug --vscode                        Generate VS Code debug configuration
-  d run|build|check                       Use package.don/dev.toml entry when FILE is omitted
+  d run|build|bundle|check                Use package.don/dev.toml entry when FILE is omitted
 
 Common options (before --):
   -h, --help       Show help, including after a command or filename
@@ -206,7 +207,7 @@ fn run() -> Result<i32, String> {
     let run_alias = matches!(selector, "run" | "--run" | "-r");
     let script_index = usize::from(run_alias);
     if let Some(name) = args.get(script_index).and_then(|a| a.to_str()) {
-        let reserved = matches!(selector, "new" | "pkg" | "fmt" | "lsp" | "debug" | "don" | "exec" | "task" | "update" | "help" | "build" | "compiler" | "emit");
+        let reserved = matches!(selector, "new" | "pkg" | "fmt" | "lsp" | "debug" | "don" | "exec" | "task" | "update" | "help" | "build" | "bundle" | "compiler" | "emit");
         let bare_builtin = matches!(selector, "check" | "format")
             && args.get(1).is_none_or(|a| a == "--");
         let candidate = !name.starts_with('-') && !name.ends_with(".dev")
@@ -262,6 +263,7 @@ fn run() -> Result<i32, String> {
     let inline_mode = matches!(selector, "-e" | "--eval");
     let (tool, command) = match selector {
         "run" | "--run" | "-r" => ("devrun", Some("run")),
+        "bundle" => ("devrun", Some("bundle")),
         "build" | "--build" | "-b" | "compiler" | "--compiler" | "-c" => ("devc", Some("build")),
         "check" | "--check" => ("devc", Some("check")),
         "emit" | "--emit" => ("devc", Some("emit")),

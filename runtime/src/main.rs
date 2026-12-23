@@ -1,3 +1,4 @@
+mod bundle;
 mod engine;
 mod json;
 mod filesystem;
@@ -10,6 +11,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 const HELP: &str = "devrun [run] FILE.dev [--timings] [-- arguments]
+devrun bundle FILE.dev [-o OUTPUT]
 devrun -e|--eval 'print(40 + 2)' [--timings] [-- arguments]
   -h, --help       Show help
   -v, -V, --version  Show runtime version
@@ -37,6 +39,12 @@ fn main() {
     }
 }
 fn run() -> Result<i32, String> {
+    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+    if let Some(bundle) = bundle::read(&executable)? {
+        let args = std::env::args().skip(1).collect();
+        let mut engine = engine::Engine::load_bundle(bundle, args)?;
+        return execute(&mut engine);
+    }
     let mut remaining = Vec::new();
     let mut timings = false;
     let mut libraries = Vec::new();
@@ -99,6 +107,11 @@ fn run() -> Result<i32, String> {
     };
     if entry == "run" {
         entry = args.next().ok_or("run needs a .dev file")?;
+    } else if entry == "bundle" {
+        if !libraries.is_empty() || debug_runtime {
+            return Err("bundle supports source modules and runtime standard libraries; --ffi-lib and --debug-runtime apply to run".into());
+        }
+        return bundle::build(&executable, args, module_dirs, timings);
     }
     let inline = entry == "-e" || entry == "--eval";
     let path = if inline {
@@ -130,8 +143,7 @@ fn run() -> Result<i32, String> {
     if debug_runtime { engine.enable_debugger(); }
     let loaded = start.elapsed();
     let executed = Instant::now();
-    let result = engine.run();
-    engine.collect_prototype_cycles(true);
+    let result = execute(&mut engine);
     if timings {
         eprintln!(
             "runtime: load {:.3} ms, execute {:.3} ms",
@@ -139,5 +151,11 @@ fn run() -> Result<i32, String> {
             executed.elapsed().as_secs_f64() * 1000.0
         );
     }
+    result
+}
+
+fn execute(engine: &mut engine::Engine) -> Result<i32, String> {
+    let result = engine.run();
+    engine.collect_prototype_cycles(true);
     if engine.debugger_quit() { Ok(0) } else { result }
 }

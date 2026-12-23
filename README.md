@@ -41,6 +41,15 @@ d -c examples/modules/main.dev
 
 กลุ่มแรกใช้ runtime กลุ่มหลังใช้ compiler โดย `d` เรียก `devrun` หรือ `devc` ที่อยู่ข้างกัน ทั้งสองยังเป็น executable แยกกัน ใส่โฟลเดอร์ bundle ใน PATH เพื่อใช้คำสั่งสั้น ๆ ดู [คู่มือ CLI](cli/README.md)
 
+สำหรับโปรแกรมที่เรียก standard library ของ source runtime เช่น `std/cli` หรือ `std/child_process` ใช้ `d bundle` เพื่อสร้าง executable ที่รวม runtime กับซอร์สของโปรแกรมและโมดูลที่ import
+
+```powershell
+d bundle main.dev -o app.exe
+./app.exe --option "value"
+```
+
+บน Linux ใช้ชื่อปลายทางเช่น `app` โปรแกรมรับอาร์กิวเมนต์โดยตรงและยังอ่านไฟล์ข้อมูลหรือเรียกโปรเซสจาก working directory ตามโค้ดเดิม ให้จัดเตรียมไฟล์ข้อมูลและโปรแกรมภายนอกที่แอปใช้ไว้ด้วย โหมดนี้รัน DevLang ผ่าน runtime ที่ฝังไว้ และ source module ใน bundle ใช้ได้กับ standard library ของ runtime ส่วนประกาศ external C ใช้เส้นทางรันหรือคอมไพล์ตามปกติ
+
 Option พื้นฐาน:
 
 ```sh

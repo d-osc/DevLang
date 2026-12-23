@@ -292,6 +292,12 @@ impl TaskState {
         s.1.as_ref().unwrap().clone()
     }
 }
+enum ModuleSource {
+    Disk,
+    Capture(crate::bundle::Bundle),
+    Bundled(crate::bundle::Bundle),
+}
+
 pub struct Engine {
     debugger: Option<RuntimeDebugger>,
     object_prototype: Option<Value>,
@@ -320,6 +326,57 @@ impl Engine {
         numeric: bool,
         module_dirs: HashMap<String, PathBuf>,
     ) -> Result<Self, String> {
+        Self::load(
+            path, source, args, libraries, numeric, module_dirs, &mut ModuleSource::Disk,
+        )
+    }
+
+    pub(crate) fn capture_bundle(
+        path: &Path,
+        module_dirs: HashMap<String, PathBuf>,
+    ) -> Result<crate::bundle::Bundle, String> {
+        let mut sources = ModuleSource::Capture(crate::bundle::Bundle::default());
+        let engine = Self::load(
+            path,
+            None,
+            Vec::new(),
+            &[],
+            false,
+            module_dirs,
+            &mut sources,
+        )?;
+        let ModuleSource::Capture(mut bundle) = sources else {
+            unreachable!();
+        };
+        bundle.entry = engine.entry;
+        Ok(bundle)
+    }
+
+    pub(crate) fn load_bundle(
+        bundle: crate::bundle::Bundle,
+        args: Vec<String>,
+    ) -> Result<Self, String> {
+        let entry = PathBuf::from(&bundle.entry);
+        Self::load(
+            &entry,
+            None,
+            args,
+            &[],
+            true,
+            HashMap::new(),
+            &mut ModuleSource::Bundled(bundle),
+        )
+    }
+
+    fn load(
+        path: &Path,
+        source: Option<&str>,
+        args: Vec<String>,
+        libraries: &[PathBuf],
+        numeric: bool,
+        module_dirs: HashMap<String, PathBuf>,
+        module_source: &mut ModuleSource,
+    ) -> Result<Self, String> {
         let mut e = Self {
             debugger:None, object_prototype:None, function_objects:HashMap::new(),function_contexts:HashMap::new(),
             module_dirs,
@@ -336,7 +393,7 @@ impl Engine {
             responses: HashMap::new(),
             core: CoreState::default(),
         };
-        e.entry = e.load_module(path, source)?;
+        e.entry = e.load_module(path, source, module_source)?;
         let mut keys = e.modules.keys().cloned().collect::<Vec<_>>();
         keys.sort();
         let indices = keys
@@ -401,8 +458,13 @@ impl Engine {
         }
         Ok(e)
     }
-    fn load_module(&mut self, path: &Path, source: Option<&str>) -> Result<String, String> {
-        let path = if source.is_some() {
+    fn load_module(
+        &mut self,
+        path: &Path,
+        source: Option<&str>,
+        module_source: &mut ModuleSource,
+    ) -> Result<String, String> {
+        let path = if source.is_some() || matches!(module_source, ModuleSource::Bundled(_)) {
             path.to_path_buf()
         } else {
             path.canonicalize()
@@ -414,9 +476,13 @@ impl Engine {
         }
         let text = match source {
             Some(s) => s.to_owned(),
-            None => {
+            None => if let ModuleSource::Bundled(bundle) = &*module_source {
+                bundle.modules.get(&key)
+                    .ok_or_else(|| format!("missing module in DevLang bundle: {}", path.display()))?
+                    .text.clone()
+            } else {
                 std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?
-            }
+            },
         };
         let mut module = parser::parse(path.clone(), &text)?;
         if !self.modules.is_empty() && !module.statements.is_empty() {
@@ -425,6 +491,9 @@ impl Engine {
         let imports = module.imports.clone();
         let mut names = HashMap::new();
         for f in &module.functions {
+            if f.body.is_none() && source.is_none() && !matches!(module_source, ModuleSource::Disk) {
+                return Err(error(&path, f.span, "bundled source modules cannot declare external C functions; use d run with its native dependencies"));
+            }
             fn unresolved(t: &Type) -> bool {
                 match t {
                     Type::Named(..) => true,
@@ -463,19 +532,32 @@ impl Engine {
                 imports: HashMap::new(),
             },
         );
+        let capture = source.is_none() && matches!(module_source, ModuleSource::Capture(_));
+        let mut captured_imports = std::collections::BTreeMap::new();
         for import in imports {
             let target = if import.path == "std/json" {
-                self.load_module(Path::new("std/json"), Some(crate::json::MODULE))?
+                self.load_module(Path::new("std/json"), Some(crate::json::MODULE), module_source)?
             } else if let Some(source) = dev_syntax::intrinsics::module(&import.path) {
-                self.load_module(Path::new(&import.path), Some(source))?
+                self.load_module(Path::new(&import.path), Some(source), module_source)?
             } else if ["std/io", "std/strings", "std/time", "std/args"]
                 .contains(&import.path.as_str())
             {
                 import.path.clone()
             } else {
-                let p = dev_syntax::modules::resolve(&path, &import.path, &self.module_dirs)
-                    .map_err(|e| error(&path, import.span, e))?;
-                self.load_module(&p, None)?
+                let p = if let ModuleSource::Bundled(bundle) = &*module_source {
+                    let mapped = bundle.modules.get(&key).and_then(|module| module.imports.get(&import.path));
+                    PathBuf::from(mapped.ok_or_else(|| {
+                        error(&path, import.span, format!("missing bundled import '{}'", import.path))
+                    })?)
+                } else {
+                    dev_syntax::modules::resolve(&path, &import.path, &self.module_dirs)
+                        .map_err(|e| error(&path, import.span, e))?
+                };
+                let target = self.load_module(&p, None, module_source)?;
+                if capture {
+                    captured_imports.insert(import.path.clone(), target.clone());
+                }
+                target
             };
             if self
                 .modules
@@ -487,6 +569,13 @@ impl Engine {
             {
                 return Err(error(&path, import.span, "duplicate module alias"));
             }
+        }
+        if capture {
+            let ModuleSource::Capture(bundle) = module_source else { unreachable!() };
+            bundle.modules.insert(key.clone(), crate::bundle::Source {
+                text,
+                imports: captured_imports,
+            });
         }
         Ok(key)
     }
