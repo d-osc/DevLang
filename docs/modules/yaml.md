@@ -2,7 +2,7 @@
 
 แปลง YAML subset กับ JSON value model
 
-[กลับหน้ารวม module](index.md) · **โหมด:** ใช้ d run หรือ d FILE.dev ได้โดยไม่ต้องมี C compiler; native build ใช้ API นี้ไม่ได้
+[กลับหน้ารวม module](index.md) · **โหมด:** ใช้ `d run` หรือ `d FILE.dev` ได้โดยไม่ต้องมี C compiler หรือใช้ `d bundle FILE.dev -o OUTPUT` เพื่อสร้าง executable ที่ฝัง source runtime; native build ใช้ API นี้ไม่ได้
 
 ## การ import และเรียกใช้งาน
 

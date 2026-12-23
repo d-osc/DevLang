@@ -93,7 +93,7 @@ def generate():
         declaration = signatures((ROOT/item['binding']).read_text(encoding='utf-8')) if native else (
             '\n'.join(colon_signature(line) for line in basic[key].splitlines()) if key in basic else signatures(constants[modules[key]]))
         status = ('ต้อง build/link C stdlib; signature ต่างจาก source runtime ดู [Native stdlib](../stdlib.md)' if native else
-                  'ใช้ d run หรือ d FILE.dev ได้โดยไม่ต้องมี C compiler; native build ใช้ API นี้ไม่ได้')
+                  'ใช้ `d run` หรือ `d FILE.dev` ได้โดยไม่ต้องมี C compiler หรือใช้ `d bundle FILE.dev -o OUTPUT` เพื่อสร้าง executable ที่ฝัง source runtime; native build ใช้ API นี้ไม่ได้')
         if key in ('io', 'time', 'strings'):
             status = 'Source runtime builtin; native stdlib มีชื่อเดียวกันแต่ API/ownership ต่างกัน ดู [native counterpart](native-' + key + '.md)'
         if key == 'json':
