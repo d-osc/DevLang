@@ -1,0 +1,99 @@
+// Immediate-mode Win32 window via C FFI — PoC for the elit desktop port.
+//
+//   d examples/win32/main.dev              # interactive window (Esc quits)
+//   d examples/win32/main.dev -- selftest  # draw 180 frames, then exit
+//
+// The win32.c shim beside this file is compiled automatically on first use
+// (Clang/GCC); an adjacent prebuilt win32.dll takes precedence.
+
+use "std/cli"
+
+extern fn win_create(title: str, w: i32, h: i32): i32
+extern fn win_destroy(): void
+extern fn win_should_close(): i32
+extern fn win_width(): i32
+extern fn win_height(): i32
+extern fn win_mouse_x(): i32
+extern fn win_mouse_y(): i32
+extern fn win_mouse_down(): i32
+extern fn win_key_pressed(vk: i32): i32
+extern fn win_pump(): void
+extern fn win_begin_frame(): void
+extern fn win_end_frame(): void
+extern fn win_fill_rect(x: i32, y: i32, w: i32, h: i32, rgb: i32): void
+extern fn win_text(x: i32, y: i32, text: str, rgb: i32): void
+
+fn draw_frame(frames: i64): void { unsafe {
+    let w = win_width()
+    let h = win_height()
+    let mx = win_mouse_x()
+    let my = win_mouse_y()
+
+    // background + header bar
+    win_fill_rect(0, 0, w, h, 0x10141c)
+    win_fill_rect(0, 0, w, 64, 0x1c2233)
+    win_text(24, 24, "Elit Desktop — DevLang PoC (Win32 via C FFI)", 0xf2f4ff)
+
+    // immediate-mode button: hover + pressed feedback
+    let bx: i32 = 24
+    let by: i32 = 96
+    let bw: i32 = 180
+    let bh: i32 = 48
+    let hover = mx >= bx && mx <= bx + bw && my >= by && my <= by + bh
+    if win_mouse_down() == 1 && hover {
+        win_fill_rect(bx, by, bw, bh, 0x2f6feb)
+    } else if hover {
+        win_fill_rect(bx, by, bw, bh, 0x3a76d8)
+    } else {
+        win_fill_rect(bx, by, bw, bh, 0x274069)
+    }
+    win_text(bx + 44, by + 16, "click me", 0xffffff)
+
+    // mouse-follow rectangle: green idle, red while pressed
+    if win_mouse_down() == 1 {
+        win_fill_rect(mx - 24, my - 24, 48, 48, 0xe5484d)
+    } else {
+        win_fill_rect(mx - 14, my - 14, 28, 28, 0x46a758)
+    }
+
+    win_text(24, h - 40, "mouse: ${mx},${my}   frame: ${frames}   (Esc = quit)", 0x8b93a7)
+} }
+
+fn frame_loop(maxFrames: i64): bool { unsafe {
+    let frames: i64 = 0
+    while win_should_close() == 0 {
+        win_pump()
+        win_begin_frame()
+        draw_frame(frames)
+        win_end_frame()
+        frames += 1
+        if win_key_pressed(27) == 1 {
+            return false
+        }
+        if maxFrames > 0 && frames >= maxFrames {
+            return true
+        }
+    }
+    return false
+} }
+
+fn main() { unsafe {
+    let args = cli.args()
+    let selftest = args.len() > 0 && args[0] == "selftest"
+
+    if win_create("Elit Desktop — DevLang PoC", 900, 560) == 1 {
+        if selftest {
+            if frame_loop(180) {
+                print("SELFTEST PASS: drew 180 frames")
+            } else {
+                print("SELFTEST SKIPPED: window closed before 180 frames")
+            }
+        } else {
+            frame_loop(0)
+        }
+        win_destroy()
+    } else {
+        print("failed to create window")
+    }
+}}
+unsafe { main() }
