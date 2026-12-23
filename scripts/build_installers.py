@@ -54,7 +54,10 @@ def main():
                     source.write_text((repo / 'installers/windows/Setup.cs').read_text().replace('@VERSION@', args.version).replace('@ASSEMBLY_VERSION@', args.version[1:] + '.0').replace('@PAYLOAD_HASH@', hashlib.sha256(payload.read_bytes()).hexdigest()), encoding='utf-8')
                     script.write_text(install_script, encoding='utf-8')
                     asset = output / f'devlang-setup-{args.version}-{platform}.exe'
-                    subprocess.run([str(csc), '/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll', '/out:' + str(asset), '/win32manifest:' + str(repo / 'installers/windows/setup.manifest'), '/resource:' + str(payload) + ',DevLang.Payload', '/resource:' + str(script) + ',DevLang.InstallScript', str(source)], check=True)
+                    # The in-box compiler has no arm64 target; anycpu runs natively
+                    # on ARM64 (.NET Framework 4.8.1) and as x64 elsewhere.
+                    csc_platform = 'x64' if platform == 'windows-x86_64' else 'anycpu'
+                    subprocess.run([str(csc), '/nologo', '/target:winexe', '/platform:' + csc_platform, '/optimize+', '/reference:System.Windows.Forms.dll', '/reference:System.Drawing.dll', '/out:' + str(asset), '/win32manifest:' + str(repo / 'installers/windows/setup.manifest'), '/resource:' + str(payload) + ',DevLang.Payload', '/resource:' + str(script) + ',DevLang.InstallScript', str(source)], check=True)
                 else:
                     asset = output / f'devlang-setup-{args.version}-{platform}.zip'
                     with zipfile.ZipFile(asset, 'w', zipfile.ZIP_DEFLATED) as archive:

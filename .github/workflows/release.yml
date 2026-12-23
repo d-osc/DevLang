@@ -62,6 +62,8 @@ jobs:
           subprocess.run(['python','scripts/build_installers.py','--version',version,'--platform','${{ matrix.platform }}'],check=True)
           if '${{ matrix.platform }}' == 'windows-x86_64':
               subprocess.run(['python','scripts/build_installers.py','--version',version,'--platform','windows-x86_64','--windows-exe'],check=True)
+          if '${{ matrix.platform }}' == 'windows-arm64':
+              subprocess.run(['python','scripts/build_installers.py','--version',version,'--platform','windows-arm64','--windows-exe'],check=True)
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.platform }}

@@ -102,7 +102,7 @@ fn platform() -> Result<&'static str, String> {
 fn installer_name(tag: &str, platform: &str) -> Result<String, String> {
     match platform {
         "linux-x86_64" | "linux-arm64" => Ok(format!("devlang-setup-{tag}-{platform}.py")),
-        "windows-x86_64" => Ok(format!("devlang-setup-{tag}-{platform}.exe")),
+        "windows-x86_64" | "windows-arm64" => Ok(format!("devlang-setup-{tag}-{platform}.exe")),
         _ => Err(format!(
             "automatic update is not available for {platform}; download devlang-setup-{tag}-{platform}.zip from {DOWNLOADS}{tag}/ and run install.cmd"
         )),
@@ -184,7 +184,7 @@ mod tests {
     #[test]
     fn names_and_checksums() {
         assert_eq!(installer_name("v0.5.4", "linux-arm64").unwrap(), "devlang-setup-v0.5.4-linux-arm64.py");
-        assert!(installer_name("v0.5.4", "windows-arm64").is_err());
+        assert_eq!(installer_name("v0.5.4", "windows-arm64").unwrap(), "devlang-setup-v0.5.4-windows-arm64.exe");
         let sums = "AB12  a.py\ncd34  b.exe\n";
         assert_eq!(checksum(sums, "b.exe").unwrap(), "cd34");
         assert!(checksum(sums, "c").is_err());

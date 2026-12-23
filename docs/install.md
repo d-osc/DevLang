@@ -30,7 +30,7 @@ For a custom location, pass the same `-Prefix` when uninstalling. Restart the te
 
 ## Windows ARM64
 
-Download `devlang-setup-v0.5.7-windows-arm64.zip`, extract it and run `install.cmd` on Windows 11 ARM64. The included d/devc/devrun binaries are native ARM64. The single-file GUI EXE is currently provided only for x86_64.
+Download `devlang-setup-v0.5.7-windows-arm64.exe`, double-click it, and click **Install** — the same single-file GUI installer as x86_64, compiled for any CPU so it runs natively on ARM64. Alternatively use `devlang-setup-v0.5.7-windows-arm64.zip`: extract it and run `install.cmd`. The included d/devc/devrun binaries are native ARM64, and `d update` upgrades in place from the same installer.
 
 ## Linux x86_64 and ARM64
 
