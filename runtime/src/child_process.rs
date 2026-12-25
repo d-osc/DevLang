@@ -65,7 +65,7 @@ fn child_manage(
     mut group: ChildGuard,
     input: Vec<u8>,
     limit: usize,
-    timeout: std::time::Duration,
+    timeout: Option<std::time::Duration>,
     start: Instant,
     cancel: Arc<AtomicBool>,
 ) -> Result<ChildOutput, String> {
@@ -125,7 +125,7 @@ fn child_manage(
         if cancel.load(ChildOrdering::Relaxed) {
             break;
         }
-        if start.elapsed() >= timeout {
+        if timeout.is_some_and(|timeout| start.elapsed() >= timeout) {
             timed_out = true;
             break;
         }
@@ -162,7 +162,7 @@ fn child_manage(
     })
 }
 impl Engine {
-    fn child_start(&mut self, args: &[Value]) -> Result<CoreChild, String> {
+    fn child_start(&mut self, args: &[Value], allow_unlimited: bool) -> Result<CoreChild, String> {
         use command_group::CommandGroup;
         use std::process::{Command, Stdio};
         let file = args[0].string()?;
@@ -189,10 +189,12 @@ impl Engine {
         if cwd.len() > 32768 || cwd.contains('\0') {
             return Err("invalid child cwd".into());
         }
-        let timeout = Self::core_size(crate::platform::field(options, "timeoutMs")?, 300000)?;
-        if timeout == 0 {
+        let timeout_ms = Self::core_size(crate::platform::field(options, "timeoutMs")?, 300000)?;
+        if timeout_ms == 0 && !allow_unlimited {
             return Err("child timeoutMs must be between 1 and 300000".into());
         }
+        let timeout =
+            (timeout_ms != 0).then(|| std::time::Duration::from_millis(timeout_ms as u64));
         let limit = Self::core_size(crate::platform::field(options, "maxBuffer")?, BASIC_LIMIT)?;
         if limit == 0 {
             return Err("child maxBuffer must be between 1 and 8 MiB".into());
@@ -225,16 +227,7 @@ impl Engine {
         let stop = cancel.clone();
         let worker = std::thread::Builder::new()
             .name("dev-child-manager".into())
-            .spawn(move || {
-                child_manage(
-                    group,
-                    input,
-                    limit,
-                    std::time::Duration::from_millis(timeout as u64),
-                    start,
-                    stop,
-                )
-            })
+            .spawn(move || child_manage(group, input, limit, timeout, start, stop))
             .map_err(|e| format!("cannot start child manager: {e}"))?;
         Ok(CoreChild {
             pid,
@@ -286,7 +279,7 @@ impl Engine {
                 if self.core.children.len() >= 32 {
                     return Err("at most 32 child handles per interpreter".into());
                 }
-                let mut child = self.child_start(&args)?;
+                let mut child = self.child_start(&args, name == "spawn")?;
                 if name == "execFileSync" {
                     return Self::child_output(&mut child, ret);
                 }

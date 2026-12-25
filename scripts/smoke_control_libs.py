@@ -256,6 +256,16 @@ timers.sleep(250)
 print(child.ready())
 print(child.wait().timedOut)
 ''', 'true\ntrue\n')
+        run(prefix + f'''arguments.push("sleep")
+options.timeoutMs=0
+let child={spawn}
+timers.sleep(250)
+print(child.ready())
+print(child.kill())
+let output=child.wait()
+print(output.killed)
+print(output.timedOut)
+''', 'false\ntrue\ntrue\nfalse\n')
         run(prefix + f'''arguments.push("flood")
 options.maxBuffer=1000
 let outcome=result.attempt(fn() child_process.Output {{ return {call} }})
@@ -290,8 +300,11 @@ print("after overflow")
                     return
                 raise AssertionError(f'child {pid} remains alive')
 
-        run(prefix + f'''arguments.push("marker")
+        for timeout in (30000, 0):
+            marker.unlink(missing_ok=True)
+            run(prefix + f'''arguments.push("marker")
 arguments.push({json.dumps(str(marker))})
+options.timeoutMs={timeout}
 let child={spawn}
 timers.sleep(250)
 ''', '', check=verify_cleanup)
